@@ -7,19 +7,21 @@ async def main():
 
     await agent.connect()
 
-    await agent.execute_tool("calendar_events", {})
+    print("MCP-Trust AI Agent is ready.")
 
-    await agent.execute_tool("read_emails", {})
+    request = "Show me my upcoming calendar events."
 
-    await agent.execute_tool("list_available_files", {})
+    print("\nUser request:")
+    print(request)
 
-    await agent.execute_tool("database_records", {})
+    response = await agent.process_request(request)
 
-    print("Total recorded executions:", len(agent.get_execution_history()))
+    print("\nAgent response:")
+    print(response)
 
     print("\nExecution history:")
     for record in agent.get_execution_history():
-        print(record["tool"], record["timestamp"])
+        print(record["tool"], record["arguments"])
 
     await agent.disconnect()
 
