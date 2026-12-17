@@ -1,0 +1,19 @@
+
+project:
+  name: MCP-Trust AI
+  version: 1.0.0
+
+environment:
+  mode: local
+  debug: true
+
+agent:
+  name: MCP-Trust-Agent
+
+security:
+  evidence_budget: 10
+  confidence_threshold: 0.70
+
+storage:
+  evidence_directory: evidence
+  results_directory: results
