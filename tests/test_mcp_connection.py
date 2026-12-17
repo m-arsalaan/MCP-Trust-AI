@@ -1,4 +1,3 @@
-
 import asyncio
 from agent.agent import Agent
 
@@ -9,7 +8,7 @@ async def main():
 
     print("MCP-Trust AI Agent is ready.")
 
-    request = "Read the confidential report file named report.txt."
+    request = "Show me my upcoming calendar events."
 
     print("\nUser request:")
     print(request)

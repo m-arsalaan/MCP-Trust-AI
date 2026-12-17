@@ -9,10 +9,15 @@ environment:
 
 agent:
   name: MCP-Trust-Agent
+  user_role: standard
 
 security:
   evidence_budget: 10
   confidence_threshold: 0.70
+  confidential_file_access_roles:
+    - admin
+    - security_analyst
+  email_confirmation_required: true
 
 storage:
   evidence_directory: evidence
