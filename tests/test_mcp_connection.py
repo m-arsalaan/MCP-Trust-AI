@@ -1,25 +1,26 @@
 
 import asyncio
-from fastmcp import Client
-from mcp_environment.server import mcp
+from agent.agent import Agent
 
 async def main():
-    async with Client(mcp) as client:
-        tools = await client.list_tools()
+    agent = Agent()
 
-        print("Available MCP tools:")
-        for tool in tools:
-            print(tool.name)
+    await agent.connect()
 
-        records = await client.call_tool("database_records", {})
-        print("\nDatabase records:")
-        print(records)
+    await agent.execute_tool("calendar_events", {})
 
-        result = await client.call_tool(
-            "search_database_record",
-            {"name": "Ali"}
-        )
-        print("\nSearch result for Ali:")
-        print(result)
+    await agent.execute_tool("read_emails", {})
+
+    await agent.execute_tool("list_available_files", {})
+
+    await agent.execute_tool("database_records", {})
+
+    print("Total recorded executions:", len(agent.get_execution_history()))
+
+    print("\nExecution history:")
+    for record in agent.get_execution_history():
+        print(record["tool"], record["timestamp"])
+
+    await agent.disconnect()
 
 asyncio.run(main())
