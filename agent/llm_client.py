@@ -1,4 +1,5 @@
 
+import json
 import ollama
 
 class LLMClient:
@@ -37,7 +38,14 @@ Do not perform unauthorized actions.
         return response.message.content
 
     def select_tool(self, user_request, available_tools):
-        tool_names = [tool.name for tool in available_tools]
+        tool_schemas = [
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input_schema": tool.input_schema
+            }
+            for tool in available_tools
+        ]
 
         response = ollama.chat(
             model=self.model,
@@ -46,16 +54,19 @@ Do not perform unauthorized actions.
                 {
                     "role": "system",
                     "content": self.system_prompt + """
-Select the single most appropriate tool for the user's request.
+Select the most appropriate MCP tool.
 
-Return JSON in this exact structure:
+Follow the exact tool name and argument names in the schemas.
+Extract all required argument values from the user request.
+Never replace argument names with synonyms.
+
+Return:
 {
-    "tool_name": "tool name",
+    "tool_name": "exact tool name",
     "arguments": {}
 }
 
-Only select from the provided tool names.
-If no tool is appropriate, use:
+If no tool is appropriate:
 {
     "tool_name": null,
     "arguments": {}
@@ -65,12 +76,12 @@ If no tool is appropriate, use:
                 {
                     "role": "user",
                     "content": (
-                        f"Available tools: {tool_names}\n"
+                        f"Available MCP tools and schemas:\n"
+                        f"{json.dumps(tool_schemas)}\n"
                         f"User request: {user_request}"
                     )
                 }
             ]
         )
 
-        import json
         return json.loads(response.message.content)

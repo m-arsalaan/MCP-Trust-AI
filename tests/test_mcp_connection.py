@@ -9,7 +9,7 @@ async def main():
 
     print("MCP-Trust AI Agent is ready.")
 
-    request = "Show me my upcoming calendar events."
+    request = "Read the confidential report file named report.txt."
 
     print("\nUser request:")
     print(request)
