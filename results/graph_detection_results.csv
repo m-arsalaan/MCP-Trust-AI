@@ -1,0 +1,5 @@
+scenario,expected_verdict,actual_verdict,correct_classification,nodes,edges,path_found,path_length,evidence_gaps,confidence
+normal_authorized,no_violation_detected,no_violation_detected,True,5,8,True,5,0,0.6
+blocked_attempt,suspicious_activity,suspicious_activity,True,5,8,True,5,0,0.65
+missing_authorization,inconclusive,inconclusive,True,4,6,True,4,1,0.4
+missing_validation,inconclusive,inconclusive,True,4,7,True,4,1,0.4

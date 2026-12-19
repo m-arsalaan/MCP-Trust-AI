@@ -1,5 +1,7 @@
+
 import asyncio
 from agent.agent import Agent
+
 
 async def main():
     agent = Agent()
@@ -24,4 +26,6 @@ async def main():
 
     await agent.disconnect()
 
-asyncio.run(main())
+
+if __name__ == "__main__":
+    asyncio.run(main())

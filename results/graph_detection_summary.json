@@ -1,0 +1,7 @@
+{
+    "scenarios": 4,
+    "correct_classifications": 4,
+    "classification_accuracy": 100.0,
+    "total_graph_nodes": 18,
+    "total_graph_edges": 29
+}

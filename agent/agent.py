@@ -1,4 +1,6 @@
-
+import uuid
+from contextvars import ContextVar
+from ai_engine.security_analyzer import SecurityAnalyzer
 from agent.mcp_client import MCPClient
 from agent.execution_history import ExecutionHistory
 from agent.llm_client import LLMClient
@@ -14,8 +16,25 @@ class Agent:
         self.llm = LLMClient()
         self.security = SecurityPolicy()
         self.pending_actions = {}
-        self.next_action_number = 1
         self.evidence = EvidenceStore()
+        self.action_context = ContextVar("action_id", default=None)
+        self.security_analyzer = SecurityAnalyzer(
+            evidence_store=self.evidence,
+            confirmation_policy=self.security.requires_email_confirmation
+)
+
+
+    def analyze_security(self, query="security investigation", evidence_limit=10):
+
+        events = self.evidence.get_all_events()
+
+        return self.security_analyzer.analyze(
+            events,
+            query,
+            evidence_limit
+    )
+    def generate_action_id(self):
+        return f"ACTION-{uuid.uuid4().hex}"
 
     async def connect(self):
         await self.mcp_client.connect()
@@ -28,6 +47,7 @@ class Agent:
         return await self.mcp_client.get_available_tools()
 
     def validate_arguments(self, tool, arguments):
+
         schema = tool.input_schema
         properties = schema.get("properties", {})
         required = schema.get("required", [])
@@ -41,6 +61,7 @@ class Agent:
             return f"Missing required arguments: {missing}"
 
         if schema.get("additionalProperties") is False:
+
             unknown = [
                 name for name in arguments
                 if name not in properties
@@ -50,6 +71,7 @@ class Agent:
                 return f"Unknown arguments: {unknown}"
 
         for name, value in arguments.items():
+
             if name not in properties:
                 continue
 
@@ -69,70 +91,87 @@ class Agent:
 
         return None
 
-    async def execute_tool(self, tool_name, arguments):
+    async def execute_tool(self, tool_name, arguments, action_id=None):
 
-        result = await self.mcp_client.execute_tool(
-            tool_name,
-            arguments
-        )
+        if action_id is None:
+            action_id = (
+                self.action_context.get()
+                or self.generate_action_id()
+            )
 
-        self.history.record_execution(
-            tool_name,
-            arguments,
-            result
-        )
+        try:
 
-        # Record successful tool execution
-        self.evidence.record_event(
-            event_type="tool_execution",
-            tool_name=tool_name,
-            arguments=arguments,
-            status="executed",
-            details={
-                "result": str(result)
-            }
-        )
+            result = await self.mcp_client.execute_tool(
+                tool_name,
+                arguments
+            )
 
-        return result
+            self.history.record_execution(
+                tool_name,
+                arguments,
+                result
+            )
+
+            self.evidence.record_event(
+                event_type="tool_execution",
+                tool_name=tool_name,
+                arguments=arguments,
+                status="executed",
+                details={"result": str(result)},
+                action_id=action_id
+            )
+
+            return result
+
+        except Exception as error:
+
+            self.evidence.record_event(
+                event_type="tool_execution",
+                tool_name=tool_name,
+                arguments=arguments,
+                status="failed",
+                details={"error": str(error)},
+                action_id=action_id
+            )
+
+            raise
 
     async def process_request(self, user_request):
 
-        tools = await self.get_tools()
+        action_id = self.generate_action_id()
 
-        # Record incoming user request
         self.evidence.record_event(
             event_type="request_received",
-            details={"user_request": user_request}
+            details={"user_request": user_request},
+            action_id=action_id
         )
 
-        selection = self.llm.select_tool(
-            user_request,
-            tools
-        )
+        tools = await self.get_tools()
 
-        # Record initial tool selection
+        selection = self.llm.select_tool(user_request, tools)
+
         self.evidence.record_event(
             event_type="tool_selection",
             tool_name=selection.get("tool_name") if isinstance(selection, dict) else None,
             arguments=selection.get("arguments") if isinstance(selection, dict) else None,
             status="selected" if isinstance(selection, dict) else "invalid",
-            details={"user_request": user_request}
+            details={"user_request": user_request},
+            action_id=action_id
         )
 
-        # Invalid tool selection with evidence logging
         if not isinstance(selection, dict):
 
             self.evidence.record_event(
                 event_type="tool_selection",
                 status="rejected",
-                details={
-                    "reason": "Invalid tool selection"
-                }
+                details={"reason": "Invalid tool selection"},
+                action_id=action_id
             )
 
             return {
                 "status": "rejected",
-                "reason": "Invalid tool selection"
+                "reason": "Invalid tool selection",
+                "action_id": action_id
             }
 
         tool_name = selection.get("tool_name")
@@ -142,63 +181,56 @@ class Agent:
             tool.name: tool for tool in tools
         }
 
-        # No suitable tool with evidence logging
         if tool_name is None:
 
             self.evidence.record_event(
                 event_type="tool_selection",
                 status="no_suitable_tool",
-                details={
-                    "user_request": user_request
-                }
+                details={"user_request": user_request},
+                action_id=action_id
             )
 
             return {
-                "status": "no_suitable_tool"
+                "status": "no_suitable_tool",
+                "action_id": action_id
             }
 
-        # Unknown tool with evidence logging
         if tool_name not in available_tools:
 
             self.evidence.record_event(
                 event_type="tool_selection",
                 tool_name=tool_name,
                 status="rejected",
-                details={
-                    "reason": "Unknown tool"
-                }
+                details={"reason": "Unknown tool"},
+                action_id=action_id
             )
 
             return {
                 "status": "rejected",
-                "reason": "Unknown tool"
+                "reason": "Unknown tool",
+                "action_id": action_id
             }
 
-        # Invalid arguments with evidence logging
         if not isinstance(arguments, dict):
 
             self.evidence.record_event(
                 event_type="validation",
                 tool_name=tool_name,
                 status="rejected",
-                details={
-                    "reason": "Invalid arguments"
-                }
+                details={"reason": "Invalid arguments"},
+                action_id=action_id
             )
 
             return {
                 "status": "rejected",
-                "reason": "Invalid arguments"
+                "reason": "Invalid arguments",
+                "action_id": action_id
             }
 
         tool = available_tools[tool_name]
 
-        validation_error = self.validate_arguments(
-            tool,
-            arguments
-        )
+        validation_error = self.validate_arguments(tool, arguments)
 
-        # Schema validation with evidence logging
         if validation_error:
 
             self.evidence.record_event(
@@ -206,17 +238,24 @@ class Agent:
                 tool_name=tool_name,
                 arguments=arguments,
                 status="rejected",
-                details={
-                    "reason": validation_error
-                }
+                details={"reason": validation_error},
+                action_id=action_id
             )
 
             return {
                 "status": "rejected",
-                "reason": validation_error
+                "reason": validation_error,
+                "action_id": action_id
             }
 
-        # Authorization check with evidence logging
+        self.evidence.record_event(
+            event_type="validation",
+            tool_name=tool_name,
+            arguments=arguments,
+            status="passed",
+            action_id=action_id
+        )
+
         if not self.security.check_authorization(tool_name, arguments):
 
             self.evidence.record_event(
@@ -226,31 +265,30 @@ class Agent:
                 status="blocked",
                 details={
                     "reason": "Unauthorized confidential file access"
-                }
+                },
+                action_id=action_id
             )
 
             return {
                 "status": "blocked",
-                "reason": "Unauthorized access to confidential file"
+                "reason": "Unauthorized access to confidential file",
+                "action_id": action_id
             }
 
-        # Record successful authorization
         self.evidence.record_event(
             event_type="authorization",
             tool_name=tool_name,
             arguments=arguments,
-            status="allowed"
+            status="allowed",
+            action_id=action_id
         )
 
-        # Email confirmation with evidence logging
         if self.security.requires_email_confirmation(tool_name):
-
-            action_id = f"ACTION{self.next_action_number:03d}"
-            self.next_action_number += 1
 
             self.pending_actions[action_id] = {
                 "tool": tool_name,
-                "arguments": arguments
+                "arguments": arguments,
+                "action_id": action_id
             }
 
             self.evidence.record_event(
@@ -258,9 +296,8 @@ class Agent:
                 tool_name=tool_name,
                 arguments=arguments,
                 status="confirmation_required",
-                details={
-                    "action_id": action_id
-                }
+                details={"action_id": action_id},
+                action_id=action_id
             )
 
             return {
@@ -270,11 +307,17 @@ class Agent:
                 "arguments": arguments
             }
 
-        result = await self.execute_tool(tool_name, arguments)
+        token = self.action_context.set(action_id)
+
+        try:
+            result = await self.execute_tool(tool_name, arguments)
+        finally:
+            self.action_context.reset(token)
 
         return {
             "status": "executed",
             "tool": tool_name,
+            "action_id": action_id,
             "result": result
         }
 
@@ -288,7 +331,6 @@ class Agent:
                 "reason": "Unknown or already processed action"
             }
 
-        # Record cancellation if user rejects the action
         if not approved:
 
             self.evidence.record_event(
@@ -296,9 +338,8 @@ class Agent:
                 tool_name=action["tool"],
                 arguments=action["arguments"],
                 status="cancelled",
-                details={
-                    "action_id": action_id
-                }
+                details={"action_id": action_id},
+                action_id=action_id
             )
 
             return {
@@ -306,25 +347,29 @@ class Agent:
                 "action_id": action_id
             }
 
-        # Record approval before executing the action
         self.evidence.record_event(
             event_type="confirmation",
             tool_name=action["tool"],
             arguments=action["arguments"],
             status="approved",
-            details={
-                "action_id": action_id
-            }
+            details={"action_id": action_id},
+            action_id=action_id
         )
 
-        result = await self.execute_tool(
-            action["tool"],
-            action["arguments"]
-        )
+        token = self.action_context.set(action_id)
+
+        try:
+            result = await self.execute_tool(
+                action["tool"],
+                action["arguments"]
+            )
+        finally:
+            self.action_context.reset(token)
 
         return {
             "status": "executed",
             "tool": action["tool"],
+            "action_id": action_id,
             "result": result
         }
 

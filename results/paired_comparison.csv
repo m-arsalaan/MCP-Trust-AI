@@ -1,0 +1,7 @@
+budget,trials,coverage_improvement_pp,coverage_ci_lower,coverage_ci_upper,coverage_wins,coverage_ties,coverage_losses,completeness_improvement_pp,completeness_ci_lower,completeness_ci_upper,completeness_wins,completeness_ties,completeness_losses
+5,30,0.0,-0.601,0.601,6,18,6,0.0,-24.02,24.02,6,18,6
+10,30,-0.083,-0.754,0.587,7,15,8,20.0,4.808,35.192,14,12,4
+15,30,1.583,0.753,2.414,19,7,4,55.833,44.476,67.19,26,4,0
+20,30,0.667,-0.248,1.582,12,12,6,26.167,16.63,35.704,24,0,6
+30,30,0.417,-0.735,1.569,10,13,7,32.381,24.556,40.206,27,0,3
+40,30,0.917,-0.564,2.397,12,8,10,39.556,32.431,46.68,30,0,0
