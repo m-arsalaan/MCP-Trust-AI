@@ -1,6 +1,6 @@
-
 import sqlite3
 import json
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -14,34 +14,40 @@ class EvidenceStore:
             exist_ok=True
         )
 
-        self.connection = sqlite3.connect(database_path)
+        self.lock = threading.RLock()
 
-        self.connection.execute("""
-            CREATE TABLE IF NOT EXISTS evidence_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT NOT NULL,
-                event_type TEXT NOT NULL,
-                tool_name TEXT,
-                arguments TEXT,
-                status TEXT,
-                details TEXT,
-                action_id TEXT
-            )
-        """)
+        self.connection = sqlite3.connect(
+            database_path,
+            check_same_thread=False
+        )
 
-        columns = [
-            column[1]
-            for column in self.connection.execute(
-                "PRAGMA table_info(evidence_events)"
-            ).fetchall()
-        ]
+        with self.lock:
+            self.connection.execute("""
+                CREATE TABLE IF NOT EXISTS evidence_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    tool_name TEXT,
+                    arguments TEXT,
+                    status TEXT,
+                    details TEXT,
+                    action_id TEXT
+                )
+            """)
 
-        if "action_id" not in columns:
-            self.connection.execute(
-                "ALTER TABLE evidence_events ADD COLUMN action_id TEXT"
-            )
+            columns = [
+                column[1]
+                for column in self.connection.execute(
+                    "PRAGMA table_info(evidence_events)"
+                ).fetchall()
+            ]
 
-        self.connection.commit()
+            if "action_id" not in columns:
+                self.connection.execute(
+                    "ALTER TABLE evidence_events ADD COLUMN action_id TEXT"
+                )
+
+            self.connection.commit()
 
     def record_event(
         self,
@@ -53,30 +59,32 @@ class EvidenceStore:
         action_id=None
     ):
 
-        self.connection.execute("""
-            INSERT INTO evidence_events
-            (timestamp, event_type, tool_name, arguments,
-             status, details, action_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            datetime.now().isoformat(),
-            event_type,
-            tool_name,
-            json.dumps(arguments or {}),
-            status,
-            json.dumps(details or {}),
-            action_id
-        ))
+        with self.lock:
+            self.connection.execute("""
+                INSERT INTO evidence_events
+                (timestamp, event_type, tool_name, arguments,
+                 status, details, action_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                datetime.now().isoformat(),
+                event_type,
+                tool_name,
+                json.dumps(arguments or {}),
+                status,
+                json.dumps(details or {}),
+                action_id
+            ))
 
-        self.connection.commit()
+            self.connection.commit()
 
     def get_all_events(self):
 
-        cursor = self.connection.execute(
-            "SELECT * FROM evidence_events ORDER BY id"
-        )
+        with self.lock:
+            cursor = self.connection.execute(
+                "SELECT * FROM evidence_events ORDER BY id"
+            )
 
-        return cursor.fetchall()
+            return cursor.fetchall()
 
     def get_events_by_type(self, event_types):
 
@@ -91,28 +99,32 @@ class EvidenceStore:
             ORDER BY id
         """
 
-        cursor = self.connection.execute(
-            query,
-            tuple(event_types)
-        )
+        with self.lock:
+            cursor = self.connection.execute(
+                query,
+                tuple(event_types)
+            )
 
-        return cursor.fetchall()
+            return cursor.fetchall()
 
     def get_events_by_action_id(self, action_id):
 
         if not action_id:
             return []
 
-        cursor = self.connection.execute(
-            """
-            SELECT * FROM evidence_events
-            WHERE action_id = ?
-            ORDER BY id
-            """,
-            (action_id,)
-        )
+        with self.lock:
+            cursor = self.connection.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE action_id = ?
+                ORDER BY id
+                """,
+                (action_id,)
+            )
 
-        return cursor.fetchall()
+            return cursor.fetchall()
 
     def close(self):
-        self.connection.close()
+
+        with self.lock:
+            self.connection.close()

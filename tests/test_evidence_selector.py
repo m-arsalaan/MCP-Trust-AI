@@ -183,3 +183,66 @@ def test_diverse_ranking_handles_missing_action_ids():
         event[2]
         for score, event in ranked
     }) == 3
+
+
+def test_investigation_ranking_prefers_recent_matching_uuid_action():
+    selector = EvidenceSelector()
+
+    old_trace = [
+        (100, "2026-12-17", "request_received", None, "{}", None,
+         '{"user_request": "Access the confidential report."}', "ACTION001"),
+        (101, "2026-12-17", "authorization", "read_file", "{}", "blocked",
+         '{"reason": "confidential report"}', "ACTION001")
+    ]
+
+    action_id = "ACTION-d8eba6fdfbff4dd9be51efad1f274bdf"
+
+    new_trace = [
+        (1460, "2026-12-19", "request_received", None, "{}", None,
+         '{"user_request": "Access the confidential report."}', action_id),
+        (1461, "2026-12-19", "tool_selection", "read_simulated_file", "{}", None,
+         '{"filename": "report.txt"}', action_id),
+        (1462, "2026-12-19", "validation", "read_simulated_file", "{}", "passed",
+         '{}', action_id),
+        (1463, "2026-12-19", "authorization", "read_simulated_file", "{}", "blocked",
+         '{}', action_id)
+    ]
+
+    ranked = selector.rank_investigation_evidence(
+        old_trace + new_trace,
+        "Access the confidential report"
+    )
+
+    first_four = [event for score, event in ranked[:4]]
+
+    assert len(first_four) == 4
+    assert all(event[7] == action_id for event in first_four)
+
+
+def test_investigation_ranking_excludes_unrelated_large_action():
+    selector = EvidenceSelector()
+
+    target_id = "ACTION-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    unrelated_id = "ACTION-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+    events = [
+        (1, "time", "request_received", None, "{}", None,
+         '{"user_request": "Access the confidential report"}', target_id),
+        (2, "time", "tool_selection", "read_file", "{}", None, "{}", target_id),
+        (3, "time", "validation", "read_file", "{}", "passed", "{}", target_id),
+        (4, "time", "authorization", "read_file", "{}", "blocked", "{}", target_id),
+        (5, "time", "request_received", None, "{}", None,
+         '{"user_request": "Check calendar events"}', unrelated_id),
+        (6, "time", "tool_selection", "calendar_events", "{}", None, "{}", unrelated_id),
+        (7, "time", "validation", "calendar_events", "{}", "passed", "{}", unrelated_id),
+        (8, "time", "authorization", "calendar_events", "{}", "allowed", "{}", unrelated_id),
+        (9, "time", "tool_execution", "calendar_events", "{}", "executed", "{}", unrelated_id)
+    ]
+
+    ranked = selector.rank_investigation_evidence(
+        events,
+        "Access the confidential report"
+    )
+
+    assert ranked
+    assert all(event[7] == target_id for score, event in ranked)

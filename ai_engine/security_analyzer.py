@@ -58,7 +58,7 @@ class SecurityAnalyzer:
 
         all_events = list(unique_events.values())
 
-        ranked_events = self.selector.rank_diverse_evidence(
+        ranked_events = self.selector.rank_investigation_evidence(
             all_events,
             query
         )
@@ -93,10 +93,20 @@ class SecurityAnalyzer:
                 self.confirmation_policy
             )
 
-            action_ids = list(dict.fromkeys(
+            gap_action_ids = [
                 gap["action_id"]
                 for gap in gaps
                 if gap.get("action_id")
+            ]
+
+            incomplete_action_ids = (
+                self.gap_analyzer.identify_acquisition_candidates(
+                    selected_events
+                )
+            )
+
+            action_ids = list(dict.fromkeys(
+                gap_action_ids + incomplete_action_ids
             ))
 
             if not action_ids:
@@ -130,7 +140,7 @@ class SecurityAnalyzer:
             if not new_events:
                 break
 
-            ranked_new = self.selector.rank_diverse_evidence(
+            ranked_new = self.selector.rank_investigation_evidence(
                 new_events,
                 query
             )

@@ -96,3 +96,51 @@ def test_adaptive_retrieval_recovers_missing_authorization():
     assert len(result["acquisition_rounds"]) >= 1
     assert store.requested_action_ids == [action_id]
     assert result["selected_evidence_count"] <= 2
+
+def test_adaptive_retrieval_recovers_incomplete_blocked_action_trace():
+
+    action_id = "BLOCKED-ACTION-01"
+
+    events = [
+        (101, "time", "request_received", None,
+         '{"user_request": "Access confidential report"}',
+         None, "{}", action_id),
+
+        (102, "time", "tool_selection", "read_simulated_file",
+         '{"filename": "confidential.txt"}',
+         "selected", "{}", action_id),
+
+        (103, "time", "validation", "read_simulated_file",
+         '{"filename": "confidential.txt"}',
+         "passed", "{}", action_id),
+
+        (104, "time", "authorization", "read_simulated_file",
+         '{"filename": "confidential.txt"}',
+         "blocked", "{}", action_id)
+    ]
+
+    analyzer = SecurityAnalyzer()
+
+    result = analyzer.analyze(
+        events,
+        "confidential report",
+        evidence_limit=4
+    )
+
+    selected_types = {
+        event[2] for event in result["selected_events"]
+    }
+
+    assert {
+        "request_received",
+        "tool_selection",
+        "validation",
+        "authorization"
+    }.issubset(selected_types)
+
+    assert result["acquired_evidence_count"] >= 1
+    assert len(result["acquisition_rounds"]) >= 1
+    assert action_id in result["acquisition_rounds"][0]["action_ids"]
+
+    # A blocked authorization is not treated as a successful execution.
+    assert "tool_execution" not in selected_types

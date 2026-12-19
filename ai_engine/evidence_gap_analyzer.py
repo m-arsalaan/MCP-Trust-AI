@@ -116,3 +116,27 @@ class EvidenceGapAnalyzer:
                     })
 
         return gaps
+
+    def identify_acquisition_candidates(self, events):
+        action_groups = {}
+
+        for event in events:
+            action_id = event[7] if len(event) > 7 else None
+            if not action_id:
+                continue
+
+            event_type = str(event[2] or "").lower()
+            action_groups.setdefault(action_id, set()).add(event_type)
+
+        required_stages = {
+            "request_received",
+            "tool_selection",
+            "validation",
+            "authorization"
+        }
+
+        return [
+            action_id
+            for action_id, event_types in action_groups.items()
+            if not required_stages.issubset(event_types)
+        ]
